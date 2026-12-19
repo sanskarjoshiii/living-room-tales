@@ -1,0 +1,19 @@
+node_modules/
+dist/
+dist-types/
+coverage/
+cdk.out/
+.local-media/
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "services/*"
+  - "infra"
+  - "e2e"
+
+allowBuilds:
+  esbuild: true

@@ -1,396 +1,229 @@
-# HomeTales: Build Plan (for Claude Code)
+# HomeTales: Build Plan
 
-This is the step-by-step build plan. **README.md is the spec** (rules, data model, protocol, AI contracts, deployment). This file says **what to build, in what order, how to check it, and the exact prompt to give Claude Code** for each step.
+**README.md is the spec** (rules, data model, protocol, AI contracts, deployment). This file covers the decisions, the order of work, who does what, and how to check each step is done.
 
-> Work top to bottom. Don't start a phase until the previous phase's **Exit check** passes.
-> Priority tags: **P0** = must ship for the demo · **P1** = should ship · **P2** = nice to have (cut first).
-
----
-
-## 0. Before writing code (humans, ~1 hour)
-
-- [ ] Read the **Winter Hacks rules**: deadline, submission format, whether a sponsor tech must be used, and whether team or AWS credits are provided.
-- [ ] Create the GitHub repo `hometales` (private until submission) and add teammates.
-- [ ] AWS account ready: billing alarm set, **Bedrock model access requested** in the chosen region (approval can take time, so do this first).
-- [ ] Create a Wispr Flow developer account (platform.wisprflow.ai) and an API key. Read their **Request Schema** page for the accepted audio formats.
-- [ ] Pick 1 Polly neural voice that sounds good for Indian English / Hindi, and note its ID.
-- [ ] Record the **demo family assets**: 5 short voice clips, 3–5 old-style photos (your own or CC0, not anyone's private photos without consent).
-- [ ] Decide on the task split (suggested: A = engine + backend, B = 3D TV, C = phone UI + Story Base + voice).
+- **Team:** 2–3 people. **Time left:** about 31 hours.
+- **Priorities:** **P0** = must ship for the demo · **P1** = should ship · **P2** = cut first.
+- **Current focus:** Milestone A (repo setup) and Milestone B (3D world with fake players). The later phases are outlined only. Add detail to each one when you start it.
 
 ---
 
-## 1. Working rules for Claude Code
+## 1. Decisions
 
-Put this in `CLAUDE.md` at the repo root:
+| Topic | Decision | Spec |
+|---|---|---|
+| 3D rendering | Three.js + React Three Fiber + drei on the **WebGL renderer**. WebGPU only for depth inference | README §9, §12 |
+| The TV | A non-playing "stage" screen opened by the host's account. The host plays from their own phone | §1, §16 |
+| Joining | Guests join with a name and avatar. Signing in is only needed to own a Story Base or to host | §2, §17, §19 |
+| Remote players | "Remote mode" on the phone shows the question card and reveal, and plays the host audio and clips | §1, §16 |
+| Name formats | Who Said This and Guess the Voice need 3+ players. The guesser's own name is never a button | §3, §5 |
+| Host voice | Polly **Kajal**. Host lines are English, Hindi or Hinglish only; stories can be in Marathi | §7, §8 |
+| Host speech timing | Synthesised in the background when an item is approved, never during a game | §8 |
+| Video | Keepsake page only. Video in the reveal is P2 | §6 |
+| Answer writes | Each answer is its own `ANS#` item plus an atomic counter, with no room-version check | §11 |
+| Runtimes | Node 24 (local and Lambda), React 19, R3F v9, pnpm 10 | §12 |
 
-```markdown
-# CLAUDE.md — HomeTales
+### 3D technology: Three.js vs raw WebGPU
 
-Spec: README.md (source of truth). Plan: PLAN.md (do phases in order).
+These aren't alternatives at the same level. WebGPU is a low-level GPU API. Three.js is a scene library that can draw through WebGL2 or WebGPU.
 
-## Rules
-- TypeScript strict everywhere. Shared types/schemas ONLY from packages/shared (Zod).
-- packages/engine is PURE: no I/O, no Date.now() (time is passed in), no Math.random() (use seeded rng). 100% unit-tested.
-- Server is authoritative. Never trust client time, scores, or answers' correctness.
-- Never send correct answers / isTrueVersion / others' answers to clients before REVEAL. Test this.
-- AI output is untrusted: always validate with Zod + the business checks in README §18.2. Never let AI set the true year/owner.
+| | Three.js + R3F (WebGL renderer) | Raw WebGPU |
+|---|---|---|
+| Smart-TV browsers (Tizen, webOS) | ✅ WebGL2 works | ❌ Not exposed |
+| Older iPhones and Android phones | ✅ | ⚠️ Only recent OS versions |
+| Effort for this scene (room, avatars, glTF props, camera moves, particles, HTML overlay) | Hours, using drei helpers | Days: loaders, cameras, text and materials all built by hand |
+| Performance need (< 150 draw calls, simple materials) | Easily met | Its advantages (compute, low draw-call cost) go unused |
+| Ecosystem (drei, react-spring, postprocessing) | Full | None |
+| Upgrade path | Three.js `WebGPURenderer` later, mostly a drop-in | – |
+
+**Verdict:** use Three.js + R3F with the default WebGL renderer. Keep WebGPU only where it already pays off: transformers.js depth inference, with a WASM fallback. Don't switch to `WebGPURenderer` during the hackathon. Some drei helpers and the pmndrs postprocessing library are WebGL-only, and smart TVs gain nothing from it.
+
+---
+
+## 2. Ground rules
+
+Copy this section into `CLAUDE.md` if you use an AI coding tool.
+
+- TypeScript strict everywhere. Shared types and Zod schemas live **only** in `packages/shared`.
+- `packages/engine` is **pure**: no I/O, no `Date.now()` (time is passed in), no `Math.random()` (use the seeded RNG).
+- The server is in charge. Never trust client time, scores or correctness.
+- Never send correct answers, `isTrueVersion` or other players' answers to clients before `REVEAL`. Test this.
+- AI output is untrusted. Always validate it with Zod plus the checks in README §18.2. The AI never sets the true year or owner.
 - Never log story text, transcripts, prompts, model output, tokens or media keys.
-- Secrets only from env / Secrets Manager. Never in web bundle. Keep .env.example updated with placeholders.
-- Keep changes surgical. No unrelated refactors, renames, dependency upgrades, or new vendors without asking.
-- No fake functionality or silent catch blocks. Errors return { error: { code, message } }.
-- Default local mode = AI_PROVIDER=mock, STT_PROVIDER=mock. Tests must never call real AWS/Wispr.
-
-## Definition of done (every task)
-pnpm typecheck && pnpm lint && pnpm test   (and pnpm e2e for gameplay changes)
-Report: Changed / Verified / Next. State any check you did not run and why.
-
-## Commands
-pnpm dev | pnpm test | pnpm e2e | pnpm typecheck | pnpm lint | pnpm seed:demo | pnpm cdk:diff | pnpm cdk:deploy
-```
-
-**How to use Claude Code for each phase**
-1. Start in **plan mode**: "Read README.md and PLAN.md Phase N. Propose a plan. Don't write code yet."
-2. Review the plan, then approve it.
-3. Paste that phase's **Prompt** (below).
-4. When it finishes, run the **Exit check** yourself, then commit: `git commit -m "phase N: ..."`.
-5. If something is wrong, give it the exact error or failing test. Don't say "it doesn't work."
+- Secrets come only from env or Secrets Manager, never the web bundle. Keep `.env.example` up to date with placeholders.
+- Local default is `AI_PROVIDER=mock`, `STT_PROVIDER=mock`. Tests never call real AWS or Wispr.
+- Keep changes small and focused. Don't swallow errors silently. Errors return `{ error: { code, message } }`.
+- **Done means:** `pnpm typecheck && pnpm lint && pnpm test` pass (plus `pnpm e2e` once it exists, for gameplay changes). One commit per finished task.
 
 ---
 
-## 2. Timeline overview
+## 3. Before writing code (in parallel with Milestone A)
 
-The hours below are **estimates** for a 2–3 person team. Scale them to your actual deadline.
-
-| Phase | What | Priority | Est. hours |
-|---|---|---|---|
-| 1 | Monorepo scaffold + tooling | P0 | 1–2 |
-| 2 | Shared schemas + pure game engine + scoring | P0 | 4–6 |
-| 3 | Local server + realtime + phone controller (2D) | P0 | 5–7 |
-| 4 | TV screen: 3D room, avatars, camera, frames | P0 | 6–8 |
-| 5 | Story Base (CRUD, media upload) + auth | P0 | 4–6 |
-| 6 | AI Game Master (analyze, validate, review/approve) | P0 | 4–6 |
-| 7 | Voice: Wispr dictation, Polly host, voice clips | P0 | 3–5 |
-| 8 | Wow layer: depth photo, props, reactions, SFX, podium | P1 | 4–6 |
-| 9 | Keepsake page + rematch polish | P1 | 2–3 |
-| 10 | AWS infrastructure (CDK) + deploy dev | P0 | 4–6 |
-| 11 | CI/CD, prod deploy, observability | P1 | 2–3 |
-| 12 | Demo mode, seed, testing pass, submission | P0 | 3–4 |
-
-**Cut line if time runs short:** ship Phases 1–7 + 10 + 12. Inside Phase 8, keep only the **props appearing** and the **depth photo**.
+- [ ] Read the Winter Hacks rules: deadline, submission format, required tech, any credits.
+- [ ] AWS: set a billing alarm and **request Bedrock model access** in the chosen region (approval can be slow, so do this first).
+- [ ] Wispr Flow: create an API key and read the **Request Schema** page for accepted audio formats.
+- [ ] Polly: check that Kajal (neural) is available in the region.
+- [ ] Demo assets: 5 short voice clips and 3–5 old-style photos (your own or CC0).
+- [ ] Split the team into tracks: **A** = engine + backend, **B** = 3D TV, **C** = phone UI + Story Base + voice.
 
 ---
 
-## Phase 1: Monorepo scaffold (P0)
+## 4. Roadmap (31 hours)
+
+| # | Step | Track | Priority | Est. h | Target finish |
+|---|---|---|---|---|---|
+| A | Repo setup | A | P0 | 1–2 | H2 |
+| B | 3D world with fake players | B | P0 | 3–5 | H6 |
+| 1 | Shared schemas + pure engine | A | P0 | 4–5 | H7 |
+| 2 | Local game loop (server, phones, TV wired up) | A + B + C | P0 | 5–6 | H13 |
+| 3 | AWS walking skeleton (deployed, mock content) | A | P0 | 3–4 | H17 |
+| 4 | Story Base + login | C | P0 | 3–4 | H17 |
+| 5 | AI Game Master | A | P0 | 3–4 | H21 |
+| 6 | Voice: Polly host + Wispr dictation | C | P0 | 3–4 | H21 |
+| 7 | Wow layer: depth photo, props, reactions, podium | B | P1 | 4–5 | H23 |
+| 8 | Keepsake + rematch | C | P1 | 2 | H24 |
+| 9 | Demo readiness + submission | all | P0 | 4–5 | H29 |
+| – | Buffer and sleep rotation | – | – | ~2 | H31 |
+
+Track B starts Milestone B as soon as Milestone A has pushed the web app (about H1). Track C builds phone screens against fake views until Phase 2 connects them.
+
+**Cut line (check at H17):** if you're behind, cut in this order: Phase 8 → Phase 7 apart from props popping in and the depth photo → Wispr dictation (typed stories only; Polly stays) → CI. The game loop, 3D room, AI questions, host voice and a deployed URL are never cut.
+
+**P2 after the hackathon:** prod stage, `deploy.yml` with OIDC and an approval gate, custom domain, rollback rehearsal (README §24.4, §25).
+
+---
+
+## 5. Milestone A: Repo setup (P0, now)
+
+**Goal:** a clean monorepo that a teammate can clone and run in 5 minutes.
 
 **Tasks**
-- [ ] pnpm workspace containing `apps/web`, `packages/{shared,engine,ai}`, `services/{api,realtime,adapters,local-server}`, `infra`, `e2e`
-- [ ] Root `tsconfig.base.json` (strict, `noUncheckedIndexedAccess`), project references, ESLint + Prettier
-- [ ] Vitest workspace config, Playwright installed
-- [ ] Vite React app with Tailwind and React Router; empty routes from README §10
-- [ ] `.env.example` copied from README §21, `.gitignore` (includes `.env*` except the example), `CREDITS.md`, `CLAUDE.md` (from §1 above)
-- [ ] Root scripts: `dev, build, typecheck, lint, test, e2e, seed:demo, cdk:diff, cdk:deploy`
+- [ ] Create the full folder layout from **README §13**. Each workspace package (`packages/*`, `services/*`, `infra`, `e2e`) gets `package.json`, `tsconfig.json`, `src/index.ts` (a placeholder export) and a one-line `README.md` saying what goes there and in which phase.
+- [ ] Root tooling: `pnpm-workspace.yaml`, `tsconfig.base.json` (strict, `noUncheckedIndexedAccess`) with project references, ESLint flat config + Prettier, `vitest.config.ts` (projects), `.nvmrc` (24), `.editorconfig`.
+- [ ] `apps/web`: Vite + React 19 + TypeScript + Tailwind + React Router, a placeholder page for every route in README §10. Install `three`, `@react-three/fiber`, `@react-three/drei`, `@react-spring/three`, `zustand`.
+- [ ] `.env.example` (README §21), `.gitignore` (`.env*` except the example, `node_modules`, `dist`, `.local-media/`, `cdk.out`), `CREDITS.md`, `CLAUDE.md` (from §2).
+- [ ] Root scripts: `dev`, `build`, `typecheck`, `lint`, `test`, `format`. Add `e2e`, `seed:demo` and `cdk:*` in the phases that need them, so there are no scripts that don't work yet.
 
-**Prompt**
-```
-Read README.md §12, §13, §21, §22 and PLAN.md Phase 1. Scaffold the pnpm monorepo exactly as in README §13
-with strict TypeScript, ESLint+Prettier, Vitest workspace, Playwright, Vite+React+Tailwind+React Router in apps/web
-with empty placeholder routes for every route in README §10. Add root scripts listed in PLAN.md Phase 1.
-Create .env.example from README §21 and CLAUDE.md from PLAN.md §1. Do not implement features yet.
-Run pnpm install, pnpm typecheck, pnpm lint, pnpm test and show output.
-```
+**Not in scope:** Playwright, CDK, AWS SDKs, any game or backend logic.
 
-**Exit check:** `pnpm typecheck && pnpm lint && pnpm test` pass · `pnpm --filter web dev` shows the placeholder routes.
+**Exit check:** a fresh clone runs `pnpm install && pnpm dev` and shows every placeholder route at `localhost:5173` · typecheck, lint and test pass (one trivial test per package is fine) · a teammate can get it running from README §22 alone.
 
 ---
 
-## Phase 2: Shared schemas + pure game engine (P0)
+## 6. Milestone B: 3D world with fake players (P0, now)
+
+**Goal:** see and feel the living room with 3–4 people in it before any backend exists.
+
+**Where:** `/tv?sandbox=1` (dev builds only). The 3D code goes in `apps/web/src/three/` and the fake data in `three/sandbox/`.
+
+**Key idea:** the scene renders **only** from a `StageView` object (`three/stageView.ts`): players (name, colour, hat, seat, connected, remote), phase, storytellerId, answered player ids, lit frames, props and camera target. In the sandbox, a small Zustand store produces it. In Phase 2, a mapper builds the same shape from the WebSocket state, so nothing in `three/` has to change.
 
 **Tasks**
-- [ ] `packages/shared`: Zod schemas for User, Item, Truth, ItemAnalysis (README §18.2), Room, Player, QueuedQuestion, Answer, every WS message (README §16), REST request/response types, constants (timers, limits, prop catalogue, room-code alphabet)
-- [ ] `packages/engine`:
-  - [ ] `rng.ts`: seeded PRNG (mulberry32), `shuffle`, `pick`
-  - [ ] `scoring.ts`: every formula in README §4
-  - [ ] `pickFormat.ts`: the algorithm in README §5
-  - [ ] `reducer.ts`: `reduce(state, action, now) → { state, effects[] }` for every phase and action in README §15
-  - [ ] Effects are plain data: `SCHEDULE_TIMER{phaseId, ms}`, `BROADCAST`, `SYNTH_TTS{lines}`, `GENERATE_KEEPSAKE`, `PERSIST`
-  - [ ] `view.ts`: `toClientView(state, viewerUserId)` with the visibility rules in README §16
-  - [ ] Rules: auto-pick on submit timeout, knownBy players sit out, early end when everyone has answered, 500 ms answer grace, host migration, disconnect grace of 2 min, rematch reset, tie-break
-- [ ] Unit tests: at least 1 test per transition, per scoring formula and edge case (year off by 0/1/10/15; speed bonus at 0 s / full time; Great Story bonus at 29%/30%/70%/71%), and per leak case in `toClientView`
+- [ ] `Stage.tsx`: `<Canvas>` (WebGL renderer, `dpr` capped at 1.5), warm lighting, a `<Suspense>` fallback.
+- [ ] Room from simple primitives: walls, floor, rug, sofa, TV cabinet, a lamp (warm point light with a gentle flicker, the **only** shadow caster), a window with fog and slow snowfall, and 8 empty frame slots on the wall.
+- [ ] Avatars: capsule, simple face, player colour, 1 of 6 hats. A seat layout for 2–8 (tune it for 3–4). Idle sway, **bounce** on answer, **glow** for the storyteller, **greyed out** when disconnected, a 📱 badge when remote.
+- [ ] Camera rig: named targets `overview`, `sofa`, `frame:{i}`, `window`, `podium`, with eased 1.2 s moves (drei `CameraControls`).
+- [ ] Fake players: Aaji, Baba, Aai, Rohan (the demo family), each with a different colour and hat. Rohan is remote.
+- [ ] Debug panel (an HTML overlay):
+  - Add or remove a player (2–8)
+  - Make a player answer
+  - Set the storyteller
+  - Toggle a player's connection
+  - Light frame *i* with a placeholder photo
+  - Pop in a prop (`old_tv`, `tea_cup`, `cricket_bat`, with a spring and sparkles)
+  - Move the camera to a named target
+  - **Play fake question:** runs intro → answering → reveal → leaderboard on timers
+- [ ] An FPS counter (drei `<Stats>`), dev only.
 
-**Prompt**
-```
-Implement Phase 2 of PLAN.md. Build packages/shared (Zod schemas + constants from README §3–§6, §14–§18)
-and packages/engine as a PURE reducer per README §15 with scoring (§4), pickFormat (§5), seeded rng,
-and toClientView visibility rules (§16). No I/O, no Date.now, no Math.random in engine.
-Write exhaustive Vitest tests listed in PLAN.md Phase 2, including a full simulated 3-round game
-with 4 players using a fixed seed that asserts final scores. Run pnpm test and show coverage for packages/engine.
-```
+**Not in scope:** the HUD, audio, the depth photo, real prop models, networking.
 
-**Exit check:** engine coverage ≥ 90% · the simulated full game test passes · a test proves `isTrueVersion` and correct answers never appear in any non-REVEAL view.
+**Exit check:** 60 fps on the dev laptop with 4 players and 3 props · every debug button causes a visible change · "Play fake question" runs from start to finish · a non-developer says it feels warm and cosy.
 
 ---
 
-## Phase 3: Local server + realtime + phone controller (P0)
+## 7. Later phases (outline; add detail when you start each one)
 
-**Tasks**
-- [ ] `services/adapters`: a `Repo` interface with an `InMemoryRepo` (the DynamoDB repo comes in Phase 10), and `Clock` and `Timer` interfaces
-- [ ] `services/realtime/handlers`: `onConnect`, `onDisconnect`, `onMessage`, `onTimer`. They are transport-agnostic: they take `(repo, broadcaster, timer, now)`. Load the room → reduce → conditional save on `version` (retry ≤ 3) → run effects
-- [ ] `services/local-server`: express (REST) + `ws` (WS) wired to the same handlers. Local timers use `setTimeout` calling `onTimer`. Dev auth with `?devUser=` only when `STAGE=local`
-- [ ] `apps/web/realtime`: WS client with reconnect/backoff, ping every 25 s, a Zustand store keeping the highest `version` and clock-drift correction from `serverNow`
-- [ ] `/play` phone UI (2D, big buttons): join/avatar → lobby → submit picker (lists my READY items; mock items for now) → answer UIs for all 4 formats (True/Bluff buttons, year dial with ± and drag, player-name buttons, play-clip button) → "your story" screen → waiting → round leaderboard → final → rematch
-- [ ] `/tv` placeholder (text only, for now): phase, timer, question text, answered count, scores
-- [ ] Rate limiting per connection (README §20)
+### Phase 1: Shared schemas + pure engine (P0)
+- `packages/shared`: Zod schemas for items, analysis, room, player, question, answer, every WS message and REST type, plus the constants (timers, limits, prop catalogue, room-code alphabet).
+- `packages/engine`: `rng`, `scoring`, `pickFormat` (including the 3-player rule), `reduce(state, action, now) → { state, effects }` for every phase and action in README §15 (bots, away players, host migration, skipped questions, rematch, end), and `toClientView`.
+- Tests: every transition. Scoring edge cases: year off by 0/1/10/15, speed bonus at 0 s and full time, Great Story at 29/30/70/71%. Leak tests. A seeded full 3-round game with 4 players.
+- **Exit:** engine coverage ≥ 90% · the seeded full game passes · no non-REVEAL view contains an answer or `isTrueVersion`.
 
-**Prompt**
-```
-Implement Phase 3 of PLAN.md. Create transport-agnostic realtime handlers in services/realtime that use
-packages/engine, a Repo interface + InMemoryRepo in services/adapters, and services/local-server (express+ws)
-using the SAME handlers with setTimeout timers and dev-only ?devUser auth (STAGE=local only).
-Build the web WS client store and the full /play phone controller for all phases and all 4 formats
-(mobile-first, 56px+ touch targets, Big mode toggle). Make /tv a simple text dashboard for now.
-Seed mock READY items per devUser in local-server. Add a Playwright test: 1 TV + 3 phones play a full game
-in mock mode, including one reconnect mid-question. Run pnpm test and pnpm e2e.
-```
+### Phase 2: Local game loop (P0)
+- `services/adapters`: `Repo` interface + `InMemoryRepo`, plus `Timer` and `Broadcaster`. `services/realtime`: transport-agnostic handlers (load → reduce → save → run effects), with the answer path from README §11.
+- `services/local-server`: express + `ws` using the same handlers, `setTimeout` timers, `?devUser=` auth (only when `STAGE=local`), guest tokens, and mock READY items for each user.
+- Web: WS client (reconnect, ping, version check, clock-drift correction). `/play`: guest join, remote toggle, lobby, picker, all 4 answer UIs, "your story", leaderboard, final, rematch, and remote mode. `/tv`: swap the sandbox store for the live `StageView` mapper, add the HUD (QR + code, timer ring, question card, answered markers, reveal, leaderboard) and the tap-to-start-audio overlay.
+- Playwright: 1 TV + 3 phones play a full game, including a reconnect.
+- **Exit:** a full game on a laptop and 2 real phones on the same LAN · e2e passes · reopening a phone tab restores its state.
 
-**Exit check:** a full 3-round game is playable on a laptop and 2 real phones on the same LAN · the e2e test passes · killing a phone's tab and reopening it restores its state.
+### Phase 3: AWS walking skeleton (P0)
+- `DynamoRepo` (README §14), the WS broadcaster (delete the connection on 410), SQS delayed timers, a Lambda authorizer (Cognito or guest token), and thin Lambda entry points.
+- CDK `DataStack`, `AuthStack`, `RealtimeStack`, `WebStack`, and a minimal `ApiStack` (rooms + guest). Host sign-in through the Cognito Hosted UI.
+- `scripts/write-web-env.ts` and `scripts/smoke.ts`. **A human approves the `cdk diff` before any deploy.**
+- **Exit:** a full game with mock content on the dev URL, with 3 phones on mobile data · the smoke test passes.
 
----
+### Phase 4: Story Base + login (P0)
+- REST: `/me`, `/items` CRUD, `/media/upload-url` (presigned POST), `/media/view-urls` (owner only). Locally, a fake S3 that stores files on disk.
+- `/base` list, editor (media limits, HEIC → JPEG, voice clip 3–20 s with `voiceClipMs`, truth fields including `knownBy` names), status chips. Deleting an item deletes its media.
+- Authorisation tests: user B can't touch user A's items.
+- **Exit:** create, edit and delete items with a photo and a voice clip, both locally and on dev · the submit picker lists real READY items (use a temporary "mark ready" button until Phase 5).
 
-## Phase 4: TV screen in 3D (P0)
+### Phase 5: AI Game Master (P0)
+- `AiProvider`: `BedrockProvider` (Converse API, pinned model, 25 s timeout) and `MockProvider`. Prompts per README §18.3, `validateAnalysis` per §18.2, with one retry that includes the errors.
+- `POST /items/{id}/analyze` (rate-limited) and `/approve`, plus the `/base/review` cards. Snapshot the content into `Q#`, with a seeded `isTrueVersion`.
+- 8 fixtures (English, Hindi, Marathi, Hinglish, with and without a year, 1 unsafe, 1 injection attempt) and a manual `pnpm ai:eval` that **never runs in CI**.
+- **Exit:** validator tests pass · `ai:eval` on real Bedrock passes at least 7/8, flags the unsafe story and ignores the injection · a local game uses AI-written questions.
 
-**Tasks**
-- [ ] `three/Room.tsx`: sofa, rug, lamp (flickering pointLight + bloom-lite emissive), window with fog and snow particles, TV cabinet, walls with N frame slots
-- [ ] `three/Avatars.tsx`: capsule + face + 6 hats + player colours. Sitting positions for 2–8 players. Bounce on answer. Glow when storyteller. Greyed out when disconnected
-- [ ] `three/CameraRig.tsx`: named targets (`overview`, `frame:i`, `sofa`, `window`, `podium`), driven by phase changes
-- [ ] `three/Frames.tsx`: dark → lit with the photo texture on reveal
-- [ ] HUD overlay (HTML): room code + QR (lobby), timer ring, question card, answered avatars, reveal card, leaderboard animation
-- [ ] "Tap to start audio" overlay (browsers block audio autoplay)
-- [ ] Performance budget from README §9 (dpr cap, lazy load, `<Suspense>` fallbacks)
+### Phase 6: Voice (P0)
+- On approval, a `tts` job (Polly Kajal, S3 hash cache) writes `ttsKeys`. A TV audio manager queues lines, ducks the music, plays clips and falls back to `speechSynthesis`. Remote phones play the same audio.
+- Browser WAV recorder (in a format Wispr accepts) → `POST /transcribe` (Wispr, falling back to Transcribe) → "Dictate story" button and "Use as my voice clip".
+- CC0 SFX and lobby music, credited in `CREDITS.md`.
+- **Exit:** the host speaks every question · the reveal plays the owner's real voice · English and Hindi/Marathi dictation work on a real phone · with Wispr disabled, the Transcribe fallback works.
 
-**Prompt**
-```
-Implement Phase 4 of PLAN.md: the /tv 3D stage with @react-three/fiber + drei per README §9.
-Components: Room, Avatars, CameraRig (named targets driven by game phase), Frames, and an HTML HUD
-(QR code + room code in lobby, timer ring, question card, answered indicators, reveal card, animated leaderboard).
-Use simple primitives (no external models yet). Respect the performance targets in README §9.
-Add an audio-unlock overlay. Keep the phone UI untouched. Show me screenshots via Playwright of lobby, answering, reveal, leaderboard.
-```
+### Phase 7: Wow layer (P1)
+- Depth worker (Depth Anything V2 Small, WebGPU → WASM, 20 s cap) + `DepthPhoto` reveal with a Ken Burns fallback.
+- The full prop catalogue (primitives or CC0) staying in the room for the rest of the game. Emoji reactions. The final podium with fireworks and the Keepsake QR.
+- P2: muffled-voice twist, video in the reveal, "Elders vs Kids".
+- **Exit:** 2 non-team people go "ooh" at a photo reveal · fps stays on target with 8 players and 15 props.
 
-**Exit check:** 60 fps on the dev laptop (drei `<PerformanceMonitor>` / stats) · the camera moves on every phase · it looks cosy. **Ask a non-developer if it feels "warm."**
+### Phase 8: Keepsake + rematch (P1)
+- A `GENERATE_KEEPSAKE` background job (captions, falling back to summaries) writes `KEEPSAKE#` with a `shareToken`. The `/keepsake` page shows photos, videos, captions, voices and scores, and can be printed.
+- Rematch and end flows. e2e: final → keepsake → rematch starts with zero scores.
+- **Exit:** the link opens with no login · a wrong token returns 404.
 
----
-
-## Phase 5: Story Base + auth (P0)
-
-**Tasks**
-- [ ] Auth: Cognito Hosted UI with PKCE in the web app (`amazon-cognito-identity-js` or `oidc-client-ts`). Local mode uses devUser
-- [ ] REST handlers (README §17): `/me`, `/items` CRUD, `/media/upload-url` (presigned **POST** with `content-length-range` and content type), `/media/view-urls` (with authorisation)
-- [ ] Local server: a fake S3 (stores files on disk under `.local-media/`) exposing the same presign interface
-- [ ] `/base` list with status chips. `/base/new` and `/base/edit` editor: title, story textarea, media picker (≤4 images, ≤1 video, client checks on size and duration, HEIC→JPEG conversion), voice-clip recorder (3–20 s, playback), truth fields (year picker, facts list, knownBy chips)
-- [ ] Item status lifecycle from README §6
-- [ ] `DELETE /items/{id}` deletes the media too
-- [ ] Authorisation tests: user B cannot read, edit or view the media of user A's items
-
-**Prompt**
-```
-Implement Phase 5 of PLAN.md: Story Base. REST handlers in services/api per README §17 (me, items CRUD,
-media upload-url as presigned POST with size/type conditions, view-urls with the authorization rule in README §19),
-wired into local-server with a disk-backed fake S3. Web: Cognito PKCE login (devUser bypass only when STAGE=local),
-/base list, item editor (story, media with client-side limits, voice clip recorder 3–20s, truth fields), status chips.
-Write authorization tests proving cross-user access is denied. Run all checks.
-```
-
-**Exit check:** create, edit and delete items with photos and a voice clip locally · the authorisation tests pass · the submit picker in `/play` now lists real READY items (use a temporary "mark ready" dev button until Phase 6).
+### Phase 9: Demo readiness + submission (P0)
+- Demo mode: a "Start demo night" button with the Deshmukh family and bots. One item is analysed live on Bedrock; the rest are pre-analysed.
+- `ci.yml` (typecheck, lint, test, e2e in mock mode, `cdk synth`) is P1.
+- Work through the manual checklist (§8), record a 2–3 minute backup video, and prepare the submission (screenshots, architecture diagram, `CREDITS.md`).
+- After judging: scale down or tear down dev, only with explicit approval.
 
 ---
 
-## Phase 6: AI Game Master (P0)
+## 8. Manual test checklist (Phase 9)
 
-**Tasks**
-- [ ] `packages/ai`: `AiProvider` interface → `BedrockProvider` (Converse API, `BEDROCK_MODEL_ID` pinned, maxTokens 1500, timeout 25 s) and `MockProvider` (deterministic and schema-valid)
-- [ ] Prompts per README §18.3 with `PROMPT_VERSION`. The story goes inside a `<story>` block marked as data
-- [ ] `validateAnalysis(output, input)`: Zod plus every business check in README §18.2. On failure, retry once with the validation errors added to the message. Then fail cleanly
-- [ ] `POST /items/{id}/analyze`: rate limit (30/day), status ANALYZING → NEEDS_REVIEW / REJECTED_BY_SAFETY / back to DRAFT on failure. Store `analysis` + `promptVersion` + `modelId`
-- [ ] `/base/review`: one card per eligible format showing exactly what players will see. Approve / Edit (edits re-validated; the owner can't change `answerYear` away from `truth.year`) / Reject. `POST /items/{id}/approve`
-- [ ] Engine integration: when a question is queued, copy the approved format's content into the `Q#` snapshot. For TRUE_OR_BLUFF, use the seeded RNG to pick `isTrueVersion`
-- [ ] Keepsake Captioner prompt + mock (used in Phase 9)
-- [ ] A golden test set: 12 sample stories in `packages/ai/fixtures/` (English, Hindi, Marathi, Hinglish; with and without a year; 1 unsafe; 1 with a prompt-injection attempt). A script `pnpm ai:eval` runs them against real Bedrock and prints a pass/fail table (run manually, **never in CI**)
-
-**Prompt**
-```
-Implement Phase 6 of PLAN.md: AI Game Master in packages/ai with an AiProvider interface, BedrockProvider
-(Converse API, pinned BEDROCK_MODEL_ID, maxTokens 1500, 25s timeout) and MockProvider. Prompts per README §18.3
-with PROMPT_VERSION; story injected as delimited data. Implement validateAnalysis with Zod + ALL checks in README §18.2,
-one retry with errors fed back, then clean failure. Add POST /items/{id}/analyze (rate limited) and /approve,
-and the /base/review UI. Integrate snapshots into the engine queue (seeded isTrueVersion).
-Add 12 fixtures and a manual `pnpm ai:eval` script. Unit-test validators with good and bad outputs
-(invented year, wrong year, unknown prop, long quote, owner name in quote, voice format without clip, injection).
-```
-
-**Exit check:** all validator tests pass · `pnpm ai:eval` against real Bedrock: at least 11/12 fixtures pass, the unsafe one is flagged, and the injection one is ignored · a full game locally uses AI-written questions (still with the mock in e2e).
-
----
-
-## Phase 7: Voice (P0)
-
-**Tasks**
-- [ ] Browser WAV recorder: AudioWorklet → 16 kHz mono PCM → WAV blob (match Wispr's accepted formats from their docs), with a level meter and a 120 s max
-- [ ] `POST /transcribe`: `SttProvider` interface → `WisprProvider` (REST with API-key auth; key from Secrets Manager, cached in memory), `TranscribeProvider` fallback, `MockProvider`. 2 attempts on Wispr, then fall back. Return `{ text, language, provider }`
-- [ ] Editor: a "🎙 Dictate story" button → record → transcribe → fill the textarea (editable) → "Use this recording as my voice clip" (trimmed to 20 s in the browser)
-- [ ] `TtsProvider` → `PollyProvider` (neural, `POLLY_VOICE_ID`) + mock. S3 cache key `tts/{sha256(voice+text)}.mp3`
-- [ ] Engine effect `SYNTH_TTS` during SUBMIT: synthesise every host line for the queued questions, filling in `{{owner}}`, `{{answerYear}}` and so on. Store the keys in the `Q#` snapshot
-- [ ] TV audio manager: queue host lines, duck the background music, play the voice clip on reveal (and on the Guess the Voice question), and fall back to `speechSynthesis` if an MP3 is missing
-- [ ] Lobby music + SFX (tick, drumroll, ding, buzz, whoosh). CC0 sources listed in CREDITS.md
-
-**Prompt**
-```
-Implement Phase 7 of PLAN.md. Browser AudioWorklet WAV recorder (16kHz mono). SttProvider with WisprProvider
-(read README §8; check api-docs.wisprflow.ai request schema and implement the REST API-key flow; key from
-Secrets Manager, never in browser), TranscribeProvider fallback, Mock. POST /transcribe with rate limit.
-Editor dictation + "use as voice clip". TtsProvider with Polly + S3 hash cache; SYNTH_TTS effect during SUBMIT;
-TV audio manager with queue, ducking, reveal clip playback, speechSynthesis fallback. Add SFX hooks.
-Tests use mocks only. Tell me exactly which Wispr docs page you followed and any assumption you made.
-```
-
-**Exit check:** dictating in English and in Hindi/Marathi on a real phone gives usable text · the host speaks every question on the TV · the reveal plays the owner's real voice · with Wispr disabled, the Transcribe fallback works.
-
----
-
-## Phase 8: Wow layer (P1)
-
-**Tasks**
-- [ ] **Depth photo:** a web worker runs Depth Anything V2 Small (transformers.js, WebGPU with WASM fallback) when the first image is saved → the depth PNG is uploaded as `depthMapKey`. A progress indicator is shown. It's skipped if it takes longer than 20 s
-- [ ] `three/DepthPhoto.tsx`: a displaced plane (256×256 segments, displacementScale ≈ 0.3), camera dolly-in + parallax drift during REVEAL, and a Ken Burns fallback
-- [ ] `three/Props.tsx`: the catalogue from README §9 (primitive-built or CC0 glTF), spring pop-in + sparkles, kept for the rest of the game in free shelf and floor slots
-- [ ] Reactions: phone emoji bar → `react` → floating sprites above the sender's avatar (rate limited)
-- [ ] Final podium: avatars on podium blocks, all frames light up, firework particles, "Keepsake ready" QR
-- [ ] P2: muffled-voice twist, a Big-mode voice prompt on phones, an "Elders vs Kids" toggle
-
-**Prompt**
-```
-Implement Phase 8 (P1 items first) of PLAN.md per README §9: depth-map generation in a web worker with
-transformers.js Depth Anything V2 Small (WebGPU→WASM fallback, 20s cap, upload PNG), DepthPhoto reveal effect
-with Ken Burns fallback, prop catalog with pop-in animation that persists in the room, emoji reactions,
-and the final podium with fireworks. Keep fps targets. Provide Playwright screenshots of a reveal and the podium.
-```
-
-**Exit check:** the reveal of a photo item makes people go "ooh" (test it on 2 non-team people) · fps still within target with 8 players and 15 props.
-
----
-
-## Phase 9: Keepsake + rematch polish (P1)
-
-**Tasks**
-- [ ] Effect `GENERATE_KEEPSAKE` at FINAL: an async Lambda (or local async job) → Captioner (with a fallback to summaries) → writes `KEEPSAKE#{id}` with a random `shareToken`
-- [ ] `/keepsake?id=&t=`: a warm, scrollable page with each story (photo, caption, owner, ▶ voice), the final scores, date and room name. Mobile-first and printable (`@media print`)
-- [ ] Rematch: everyone sees "Rematch?" → the host confirms → LOBBY with scores reset and `gameNo++`. Items already played go lower in the picker
-- [ ] Exit: leave the room cleanly, and on the TV a "Thanks for playing" screen
-
-**Prompt**
-```
-Implement Phase 9 of PLAN.md: keepsake generation effect (async, captioner with fallback, shareToken),
-the /keepsake page (mobile-first, printable), rematch flow and exit per README §2–§3 and §15. Add e2e: play → final →
-keepsake loads with correct entries → rematch → second game starts with zero scores.
-```
-
-**Exit check:** the e2e test passes · the keepsake link opens on another phone with no login · a wrong token returns 404.
-
----
-
-## Phase 10: AWS infrastructure + dev deploy (P0)
-
-**Tasks**
-- [ ] `services/adapters/DynamoRepo.ts`: implements `Repo` per README §14 (conditional writes on `version`, GSI1 for room connections, TTL)
-- [ ] API Gateway WS broadcaster (`PostToConnection`; on 410 Gone, delete the stale connection)
-- [ ] SQS timer: `SCHEDULE_TIMER` → `SendMessage` with `DelaySeconds` (≤ 900) → timer Lambda → `onTimer(phaseId)` (idempotent)
-- [ ] Lambda entry points (thin wrappers) for every REST route, WS route and the timer. esbuild bundles, Node 20, ARM64
-- [ ] WS Lambda authorizer (checks the Cognito ID token from the query string)
-- [ ] CDK stacks exactly as in README §24.2, stage context, least-privilege IAM, log retention, alarms
-- [ ] `scripts/write-web-env.ts` (stack outputs → `apps/web/.env.production`), `scripts/smoke.ts`, `scripts/reset-room.ts`
-- [ ] `pnpm seed:demo --stage dev`
-- [ ] Do the **one-time setup** in README §24.1 by hand. Claude Code should print these commands but **must not run them** without your approval
-
-**Prompt**
-```
-Implement Phase 10 of PLAN.md. DynamoRepo per README §14 with optimistic concurrency, API Gateway WS broadcaster
-(handle 410), SQS delayed timer + idempotent timer Lambda, thin Lambda entrypoints, WS Lambda authorizer,
-and the CDK app with stacks from README §24.2 (stage context, least privilege, retention, alarms, RETAIN on data in prod).
-Add scripts write-web-env, smoke, reset-room. Run cdk synth and show `cdk diff` for stage=dev.
-DO NOT run cdk deploy or any AWS write command. List the exact deploy commands (README §24.3),
-resources to be created, IAM permissions, and estimated cost drivers for my approval first.
-```
-
-**After you approve:** run the README §24.3 commands yourself (or tell Claude Code "approved, deploy dev").
-
-**Exit check:** the smoke test passes on dev · a full game on the dev URL with 3 real phones on mobile data · CloudWatch logs contain no story text (check by searching for a word from a seeded story).
-
----
-
-## Phase 11: CI/CD + prod + observability (P1)
-
-**Tasks**
-- [ ] `.github/workflows/ci.yml` and `deploy.yml` per README §24.4, using the OIDC role (no AWS keys in GitHub)
-- [ ] Prod stage: a separate stack set, `RemovalPolicy.RETAIN`, S3 versioning, PITR on, manual approval gate
-- [ ] Release tags `deploy-<stage>-<sha>`; rollback runbook tested once (README §25)
-- [ ] Alarms are routed to an SNS email topic
-- [ ] Optional: a custom domain + ACM certificate
-
-**Prompt**
-```
-Implement Phase 11 of PLAN.md: GitHub Actions ci.yml and deploy.yml per README §24.4 using OIDC role assumption,
-prod stage with retention/versioning/PITR and a manual approval environment, release tagging, SNS alarm email.
-Do not trigger a prod deploy. Show me the workflow files and the IAM trust policy for review.
-```
-
-**Exit check:** a PR runs CI green · merging to main deploys dev automatically · a rollback rehearsal on dev worked.
-
----
-
-## Phase 12: Demo readiness + submission (P0)
-
-**Tasks**
-- [ ] `VITE_DEMO_MODE`: a "Start demo night" button that creates a room with the Deshmukh family preloaded (bots auto-answer for absent players with realistic delays and mixed accuracy)
-- [ ] One live item is analysed with real Bedrock during the demo, and the rest are pre-analysed
-- [ ] The **manual test checklist** (below) is completed
-- [ ] Record a 2–3 minute backup demo video
-- [ ] Submission: README screenshots/GIF, architecture diagram (README §11), the hackathon's required fields, CREDITS.md complete
-- [ ] Cost check: tear down or scale down anything you don't need after judging (`cdk destroy` for dev only, with **explicit approval**, because data stacks are retained)
-
-**Manual test checklist**
-- [ ] Android Chrome + iPhone Safari as phones; Chrome on a laptop as the TV; one smart-TV browser if available
-- [ ] Audio unlock works on iOS Safari (it needs a tap)
+- [ ] Android Chrome + iPhone Safari as phones, Chrome on a laptop as the TV, plus a smart-TV browser if one is available
+- [ ] Audio unlocks on iOS Safari and on the TV (both need one tap)
 - [ ] Mobile data (4G), not just venue Wi-Fi
-- [ ] 2 players (minimum) and 8 players (maximum)
-- [ ] Phone locks mid-question, then reconnects
-- [ ] Host closes the TV tab, the host role moves to another player, and the TV reopens and resumes
-- [ ] Hindi/Marathi dictation and host speech
-- [ ] An item with no photo, one with no year, and one with no voice: only the valid formats appear
-- [ ] A late answer (after the timer) is rejected
+- [ ] 2 players (no name formats appear) and 6–8 players
+- [ ] A guest join, a signed-in join, and a remote player hearing the host on their phone
+- [ ] A phone locks mid-question and then reconnects; after 2 minutes away, that player is skipped
+- [ ] The TV tab closes and reopens and the game resumes; host migration works
+- [ ] Items with no photo, no year or no voice: only valid formats appear
+- [ ] A late answer is rejected
 - [ ] The keepsake opens without login; a wrong token gives 404
 - [ ] No story text appears in CloudWatch logs
 
 ---
 
-## 3. Risks & mitigations
+## 9. Risks & mitigations
 
 | Risk | Mitigation |
 |---|---|
-| Bedrock model access not approved in time | Request it on Day 0. `AI_PROVIDER=mock` keeps the whole game working. Try another region or model if needed |
-| Wispr API access, format or limits differ from what we assumed | Read their docs before Phase 7. The `TranscribeProvider` fallback is built in |
-| Venue Wi-Fi blocks WebSockets | Hotspot from a phone, plus the backup video |
-| TV browser can't run WebGPU / is slow | Depth maps are precomputed at upload. The TV only shows a displaced plane. Ken Burns fallback |
-| Audio autoplay blocked | Tap-to-start overlay on the TV |
+| Bedrock access not approved in time | Request it now. `AI_PROVIDER=mock` keeps the whole game working. Try another region or model |
+| Wispr formats or limits differ from what we assumed | Read their docs before Phase 6. The Transcribe fallback is built in. Typed stories always work |
+| The 31-hour deadline slips | Deploy early (Phase 3). Follow the cut line at H17 |
+| Venue Wi-Fi blocks WebSockets | Phone hotspot, plus the backup video |
+| TV browser is slow | WebGL renderer, `dpr` cap, one shadow light. Depth maps are precomputed. Ken Burns fallback |
+| Audio autoplay is blocked | Tap-to-start overlay on the TV and on remote phones |
 | AI writes an awkward or hurtful bluff | Strict prompt rules + safety flag + **owner approval** + host Skip |
-| Race conditions with many simultaneous answers | Conditional writes on `version` + retries. Answers are stored as separate `ANS#` items (no hot overwrite) |
-| Scope creep | Follow the priority tags. Phase 8 P2 items are the first to be cut |
-
----
-
-## 4. Final hand-off format (Claude Code must end every phase with this)
-
-```
-Changed:  <files/modules>
-Verified: <commands run + results>; not run: <what + why>
-Next / Blocked: <one concrete next step or "None">
-Rollback: <how to undo, if deploy-related>
-```
+| Many answers arrive at once | Separate `ANS#` writes + atomic counter + conditional phase advance (README §11) |
