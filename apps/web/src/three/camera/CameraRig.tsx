@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { CameraControls } from '@react-three/drei';
 import type { CameraTarget } from '../stageView.js';
-import { getFrameWorldPosition } from '../room/layout.js';
+import { CAMERA_ANCHORS, frameCameraAnchor, type FixedCameraTarget } from '../room/anchors.js';
 
 interface CameraPreset {
   position: [number, number, number];
@@ -11,36 +11,11 @@ interface CameraPreset {
 export function resolveCameraPreset(target: CameraTarget): CameraPreset {
   if (target.startsWith('frame:')) {
     const idx = Number(target.split(':')[1] ?? '0');
-    const [fx, fy, fz] = getFrameWorldPosition(Number.isFinite(idx) ? idx : 0);
-    return {
-      position: [fx * 0.85, fy - 0.05, fz + 1.85],
-      lookAt: [fx, fy, fz],
-    };
+    const a = frameCameraAnchor(Number.isFinite(idx) ? idx : 0);
+    return { position: [...a.position], lookAt: [...a.lookAt] };
   }
-
-  switch (target) {
-    case 'sofa':
-      return {
-        position: [0, 1.85, 2.05],
-        lookAt: [0, 1.08, -1.25],
-      };
-    case 'window':
-      return {
-        position: [-1.15, 2.1, 1.65],
-        lookAt: [-3.85, 2.2, -0.15],
-      };
-    case 'podium':
-      return {
-        position: [0, 1.45, 2.75],
-        lookAt: [0, 0.9, -0.25],
-      };
-    case 'overview':
-    default:
-      return {
-        position: [0.35, 2.25, 3.95],
-        lookAt: [-0.08, 1.15, -0.95],
-      };
-  }
+  const a = CAMERA_ANCHORS[target as FixedCameraTarget] ?? CAMERA_ANCHORS.overview;
+  return { position: [...a.position], lookAt: [...a.lookAt] };
 }
 
 interface CameraRigProps {

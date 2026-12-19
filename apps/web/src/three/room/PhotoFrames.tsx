@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import type { StageFrame } from '../stageView.js';
 import { getFrameWorldPosition } from './layout.js';
+import { BoxBatch, type BoxSpec } from './BoxBatch.js';
 
 function createMemoryPhotoTexture(frame: StageFrame): CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -74,49 +75,27 @@ interface SingleFrameProps {
   frame: StageFrame;
 }
 
-function SingleFrame({ frame }: SingleFrameProps) {
-  const pos = getFrameWorldPosition(frame.index);
+/** Only the photo canvas is per-frame; wood + sconces for all 8 frames are one merged mesh. */
+function FramePhoto({ frame }: SingleFrameProps) {
+  const [x, y, z] = getFrameWorldPosition(frame.index);
   const photoTexture = useMemo(() => createMemoryPhotoTexture(frame), [frame]);
+  useEffect(() => () => photoTexture.dispose(), [photoTexture]);
 
   return (
-    <group position={pos}>
-      {/* Brass gallery picture sconce at top */}
-      <mesh position={[0, 0.43, 0.07]}>
-        <boxGeometry args={[0.26, 0.04, 0.09]} />
-        <meshStandardMaterial
-          color="#c2954e"
-          emissive={frame.lit ? '#ffb74d' : '#000000'}
-          emissiveIntensity={frame.lit ? 0.9 : 0}
-          metalness={0.6}
-          roughness={0.35}
-        />
-      </mesh>
-
-      {/* Outer carved walnut frame */}
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[0.92, 0.7, 0.06]} />
-        <meshStandardMaterial color={frame.lit ? '#6e472b' : '#432b1b'} roughness={0.65} />
-      </mesh>
-
-      {/* Inner photo canvas: dark until revealed, then glowing with the family photo */}
+    <mesh position={[x, y, z + 0.033]}>
+      <planeGeometry args={[0.8, 0.58]} />
       {frame.lit ? (
-        <mesh position={[0, 0, 0.033]}>
-          <planeGeometry args={[0.8, 0.58]} />
-          <meshStandardMaterial
-            map={photoTexture}
-            emissive="#fff3d6"
-            emissiveMap={photoTexture}
-            emissiveIntensity={0.38}
-            roughness={0.45}
-          />
-        </mesh>
+        <meshStandardMaterial
+          map={photoTexture}
+          emissive="#fff3d6"
+          emissiveMap={photoTexture}
+          emissiveIntensity={0.14}
+          roughness={0.45}
+        />
       ) : (
-        <mesh position={[0, 0, 0.033]}>
-          <planeGeometry args={[0.8, 0.58]} />
-          <meshStandardMaterial color="#1f1916" roughness={0.9} />
-        </mesh>
+        <meshStandardMaterial color="#1f1916" roughness={0.9} />
       )}
-    </group>
+    </mesh>
   );
 }
 
@@ -125,10 +104,22 @@ interface PhotoFramesProps {
 }
 
 export function PhotoFrames({ frames }: PhotoFramesProps) {
+  const boxes = useMemo<BoxSpec[]>(
+    () =>
+      frames.flatMap((frame) => {
+        const [x, y, z] = getFrameWorldPosition(frame.index);
+        return [
+          { position: [x, y + 0.43, z + 0.07], size: [0.26, 0.04, 0.09], color: frame.lit ? '#f0b24a' : '#c2954e' },
+          { position: [x, y, z], size: [0.92, 0.7, 0.06], color: frame.lit ? '#6e472b' : '#432b1b' },
+        ] as BoxSpec[];
+      }),
+    [frames],
+  );
   return (
     <group>
+      <BoxBatch boxes={boxes} roughness={0.6} />
       {frames.map((frame) => (
-        <SingleFrame key={frame.index} frame={frame} />
+        <FramePhoto key={frame.index} frame={frame} />
       ))}
     </group>
   );

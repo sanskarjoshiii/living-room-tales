@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { PROP_SLOTS } from '../room/layout.js';
 import type {
   CameraTarget,
   HatId,
@@ -268,7 +269,7 @@ export const useSandboxStore = create<SandboxState>((set, get) => ({
             spawnedAt: performance.now(),
           },
         ],
-        headline: `Popped memory prop "${propId}" into room slot #${(slotIndex % 10) + 1}`,
+        headline: `Popped memory prop "${propId}" into room slot #${(slotIndex % PROP_SLOTS.length) + 1}`,
       };
     }),
 

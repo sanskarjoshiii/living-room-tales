@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Stats } from '@react-three/drei';
+import { RenderInfoProbe } from './RenderInfoProbe.js';
 import { ACESFilmicToneMapping } from 'three';
 import type { StageView } from './stageView.js';
 import { LivingRoom } from './room/LivingRoom.js';
@@ -31,7 +32,7 @@ export function Stage({ view, showStats = false }: StageProps) {
         <Canvas
           shadows
           dpr={[1, 1.5]}
-          camera={{ fov: 44, near: 0.1, far: 35, position: [0.35, 2.25, 3.95] }}
+          camera={{ fov: 44, near: 0.1, far: 60, position: [0.2, 2.6, 5.5] }}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',
@@ -39,13 +40,8 @@ export function Stage({ view, showStats = false }: StageProps) {
             toneMappingExposure: 1.06,
           }}
         >
-          <color attach="background" args={['#141e20']} />
-          <fog attach="fog" args={['#141e20', 8, 17]} />
-
-          {/* Soft warm ambient + cool-ground hemisphere fill (non-shadow-casting) */}
-          <ambientLight color="#ffe6c8" intensity={0.48} />
-          <hemisphereLight args={['#ffe0b8', '#253536', 0.65]} />
-          <directionalLight position={[2.8, 4.4, 3.8]} color="#ffdfb3" intensity={0.55} />
+          <color attach="background" args={['#0a1224']} />
+          <fog attach="fog" args={['#0e1830', 14, 34]} />
 
           <LivingRoom frames={view.frames} playerCount={view.players.length} />
           <Avatars
@@ -56,6 +52,7 @@ export function Stage({ view, showStats = false }: StageProps) {
           />
           <PropsLayer props={view.props} />
           <CameraRig target={view.cameraTarget} />
+          {import.meta.env.DEV && <RenderInfoProbe />}
 
           {import.meta.env.DEV && showStats && <Stats className="!left-3 !top-3" />}
         </Canvas>

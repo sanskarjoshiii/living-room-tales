@@ -9,6 +9,8 @@ const CAMERA_PRESETS: ReadonlyArray<{ label: string; target: CameraTarget }> = [
   { label: 'Sofa', target: 'sofa' },
   { label: 'Window', target: 'window' },
   { label: 'Podium', target: 'podium' },
+  { label: 'Fireplace', target: 'fireplace' },
+  { label: 'Tree', target: 'tree' },
 ];
 
 const QUICK_PROPS: ReadonlyArray<{ id: SandboxPropId; label: string }> = [

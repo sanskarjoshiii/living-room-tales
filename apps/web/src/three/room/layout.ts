@@ -1,87 +1,67 @@
+import {
+  FRAME_ANCHORS,
+  PROP_SLOT_ANCHORS,
+  SEAT_ANCHORS,
+  SOFA,
+  type SeatKind,
+  type Vec3,
+} from './anchors.js';
+
 export interface SeatTransform {
   position: [number, number, number];
   rotationY: number;
+  /** True for anything with a raised seat (sofa, armchair); false for floor poufs. */
   seatedOnSofa: boolean;
+  kind: SeatKind;
 }
 
 /**
- * Computes cosy seating positions for 2–8 players.
- * - Players 0..4 sit centered across the plush sofa cushions facing slightly inward.
- * - Players 5..7 sit on low floor poufs angled around the rug edges so everyone stays visible.
+ * Seating for 0–8 players. Fill order: the sofa first (centred for 1–4 players),
+ * then the two armchairs, then the two floor poufs. Every position derives from
+ * `SEAT_ANCHORS` in anchors.ts.
  */
 export function computeSeatLayout(playerCount: number): SeatTransform[] {
-  const clamped = Math.max(0, Math.min(8, playerCount));
-  const sofaCount = Math.min(5, clamped);
-  const poufCount = Math.max(0, clamped - 5);
-
+  const n = Math.max(0, Math.min(SEAT_ANCHORS.length, Math.trunc(playerCount)));
+  const onSofa = Math.min(SOFA.seats, n);
   const seats: SeatTransform[] = [];
 
-  // Sofa cushions span x in [-1.85, 1.85], top cushion surface y = 0.57, z = -1.24
-  const maxSpan = sofaCount <= 2 ? 1.18 : sofaCount === 3 ? 1.92 : sofaCount === 4 ? 2.58 : 3.12;
-  for (let i = 0; i < sofaCount; i += 1) {
-    const t = sofaCount === 1 ? 0 : i / (sofaCount - 1) - 0.5; // -0.5 .. +0.5
-    const x = t * maxSpan;
-    const z = -1.26 + Math.abs(t) * 0.12;
-    const rotationY = -t * 0.3;
-    seats.push({
-      position: [x, 0.57, z],
-      rotationY,
-      seatedOnSofa: true,
-    });
-  }
-
-  // Floor pouf positions around the rug edges for players 6, 7, 8 (pouf top y = 0.38)
-  const poufPresets: Array<{ position: [number, number, number]; rotationY: number }> = [
-    { position: [-2.45, 0.38, -0.35], rotationY: 0.58 },
-    { position: [2.45, 0.38, -0.35], rotationY: -0.58 },
-    { position: [-2.2, 0.38, 0.85], rotationY: 0.95 },
-  ];
-
-  for (let i = 0; i < poufCount; i += 1) {
-    const preset = poufPresets[i];
-    if (preset) {
+  for (let i = 0; i < n; i += 1) {
+    const anchor = SEAT_ANCHORS[i];
+    if (!anchor) continue;
+    if (anchor.kind === 'sofa') {
+      // Re-centre fewer-than-4 players on the couch; lean them slightly toward the middle.
+      const t = i - (onSofa - 1) / 2;
+      const x = t * SOFA.seatSpacing;
       seats.push({
-        position: preset.position,
-        rotationY: preset.rotationY,
-        seatedOnSofa: false,
+        position: [x, anchor.position[1], anchor.position[2]],
+        rotationY: -t * 0.1,
+        seatedOnSofa: true,
+        kind: 'sofa',
+      });
+    } else {
+      seats.push({
+        position: [anchor.position[0], anchor.position[1], anchor.position[2]],
+        rotationY: anchor.rotationY,
+        seatedOnSofa: anchor.kind !== 'pouf',
+        kind: anchor.kind,
       });
     }
   }
-
   return seats;
 }
 
-/**
- * World-space positions for the 8 gallery photo frames on the wall behind the sofa.
- * Arranged in a warm 2x4 gallery grid.
- */
+/** World-space centre of a gallery frame on the back wall. */
 export function getFrameWorldPosition(index: number): [number, number, number] {
-  const row = Math.floor(index / 4); // 0 = top row, 1 = bottom row
-  const col = index % 4; // 0..3
-  const x = (col - 1.5) * 1.18;
-  const y = row === 0 ? 3.22 : 2.28;
-  const z = -2.38;
-  return [x, y, z];
+  const frame = FRAME_ANCHORS[Math.max(0, Math.min(7, Math.trunc(index)))] ?? FRAME_ANCHORS[0];
+  const p: Vec3 = frame?.position ?? [0, 2.3, -2.37];
+  return [p[0], p[1], p[2]];
 }
 
-/**
- * World-space display slots around the living room where spawned memory props rest.
- */
+/** Resting spots for spawned memory props. */
 export const PROP_SLOTS: ReadonlyArray<{
   position: [number, number, number];
   rotationY: number;
-}> = [
-  // Coffee table center & corners
-  { position: [0, 0.48, 0.15], rotationY: 0.15 },
-  { position: [-0.68, 0.48, 0.18], rotationY: 0.45 },
-  { position: [0.68, 0.48, 0.12], rotationY: -0.35 },
-  // Wooden credenza / TV cabinet top on the right
-  { position: [3.35, 1.02, -0.8], rotationY: -0.75 },
-  { position: [3.35, 1.02, 0.05], rotationY: -0.85 },
-  { position: [3.35, 1.02, 0.85], rotationY: -1.0 },
-  // Cosy rug & side-table spots
-  { position: [-1.55, 0.06, 0.72], rotationY: 0.55 },
-  { position: [1.55, 0.06, 0.78], rotationY: -0.5 },
-  { position: [-2.85, 0.72, -1.55], rotationY: 0.4 },
-  { position: [2.45, 0.06, -1.45], rotationY: -0.45 },
-];
+}> = PROP_SLOT_ANCHORS.map((s) => ({
+  position: [s.position[0], s.position[1], s.position[2]] as [number, number, number],
+  rotationY: s.rotationY,
+}));
