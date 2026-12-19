@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Stats } from '@react-three/drei';
+import { ACESFilmicToneMapping } from 'three';
 import type { StageView } from './stageView.js';
 import { LivingRoom } from './room/LivingRoom.js';
 import { Avatars } from './avatars/Avatars.js';
@@ -30,16 +31,21 @@ export function Stage({ view, showStats = false }: StageProps) {
         <Canvas
           shadows
           dpr={[1, 1.5]}
-          camera={{ fov: 46, near: 0.1, far: 35, position: [0.35, 2.45, 4.15] }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          camera={{ fov: 44, near: 0.1, far: 35, position: [0.35, 2.25, 3.95] }}
+          gl={{
+            antialias: true,
+            powerPreference: 'high-performance',
+            toneMapping: ACESFilmicToneMapping,
+            toneMappingExposure: 1.06,
+          }}
         >
-          <color attach="background" args={['#18110e']} />
-          <fog attach="fog" args={['#18110e', 7.5, 16]} />
+          <color attach="background" args={['#141e20']} />
+          <fog attach="fog" args={['#141e20', 8, 17]} />
 
-          {/* Soft warm ambient + hemisphere fill (non-shadow-casting) */}
-          <ambientLight color="#ffe3c2" intensity={0.42} />
-          <hemisphereLight args={['#ffd6a5', '#2b1b14', 0.55]} />
-          <directionalLight position={[3, 4.5, 3.5]} color="#ffd8a8" intensity={0.45} />
+          {/* Soft warm ambient + cool-ground hemisphere fill (non-shadow-casting) */}
+          <ambientLight color="#ffe6c8" intensity={0.48} />
+          <hemisphereLight args={['#ffe0b8', '#253536', 0.65]} />
+          <directionalLight position={[2.8, 4.4, 3.8]} color="#ffdfb3" intensity={0.55} />
 
           <LivingRoom frames={view.frames} playerCount={view.players.length} />
           <Avatars

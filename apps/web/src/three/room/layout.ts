@@ -16,25 +16,25 @@ export function computeSeatLayout(playerCount: number): SeatTransform[] {
 
   const seats: SeatTransform[] = [];
 
-  // Sofa cushions span x in [-1.85, 1.85], seat surface around y = 0.62, z = -1.32
-  const maxSpan = sofaCount <= 2 ? 1.15 : sofaCount === 3 ? 1.9 : sofaCount === 4 ? 2.55 : 3.15;
+  // Sofa cushions span x in [-1.85, 1.85], top cushion surface y = 0.57, z = -1.24
+  const maxSpan = sofaCount <= 2 ? 1.18 : sofaCount === 3 ? 1.92 : sofaCount === 4 ? 2.58 : 3.12;
   for (let i = 0; i < sofaCount; i += 1) {
     const t = sofaCount === 1 ? 0 : i / (sofaCount - 1) - 0.5; // -0.5 .. +0.5
     const x = t * maxSpan;
-    const z = -1.3 + Math.abs(t) * 0.14;
-    const rotationY = -t * 0.34;
+    const z = -1.26 + Math.abs(t) * 0.12;
+    const rotationY = -t * 0.3;
     seats.push({
-      position: [x, 0.86, z],
+      position: [x, 0.57, z],
       rotationY,
       seatedOnSofa: true,
     });
   }
 
-  // Floor pouf positions around the rug edges for players 6, 7, 8
+  // Floor pouf positions around the rug edges for players 6, 7, 8 (pouf top y = 0.38)
   const poufPresets: Array<{ position: [number, number, number]; rotationY: number }> = [
-    { position: [-2.45, 0.68, -0.35], rotationY: 0.58 },
-    { position: [2.45, 0.68, -0.35], rotationY: -0.58 },
-    { position: [-2.2, 0.68, 0.85], rotationY: 0.95 },
+    { position: [-2.45, 0.38, -0.35], rotationY: 0.58 },
+    { position: [2.45, 0.38, -0.35], rotationY: -0.58 },
+    { position: [-2.2, 0.38, 0.85], rotationY: 0.95 },
   ];
 
   for (let i = 0; i < poufCount; i += 1) {

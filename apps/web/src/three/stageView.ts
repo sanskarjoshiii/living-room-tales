@@ -8,9 +8,10 @@ export type StagePhase =
   | 'LEADERBOARD'
   | 'FINAL';
 
-export type HatId = 'beanie' | 'tophat' | 'crown' | 'party' | 'sunhat' | 'cap';
+export type HatId = 'none' | 'beanie' | 'tophat' | 'crown' | 'party' | 'sunhat' | 'cap';
 
 export const ALL_HATS: readonly HatId[] = [
+  'none',
   'beanie',
   'tophat',
   'crown',

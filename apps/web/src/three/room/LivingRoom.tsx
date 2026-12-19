@@ -1,69 +1,99 @@
+import { useMemo } from 'react';
 import { RoundedBox } from '@react-three/drei';
 import type { StageFrame } from '../stageView.js';
 import { FloorLamp } from './FloorLamp.js';
 import { WinterWindow } from './WinterWindow.js';
 import { PhotoFrames } from './PhotoFrames.js';
+import {
+  createPlasterWallTexture,
+  createSofaFabricTexture,
+  createWoodFloorTexture,
+  createWovenRugTexture,
+} from './textures.js';
 
 interface LivingRoomProps {
   frames: StageFrame[];
   playerCount: number;
 }
 
+const FAIRY_LIGHTS = Array.from({ length: 21 }, (_, i) => {
+  const x = -3.3 + i * 0.33;
+  const sag = Math.abs(Math.sin(i * 0.52)) * 0.14;
+  const y = 3.88 - sag;
+  const colors = ['#ffd479', '#ffe8b6', '#ffb86c', '#ffd479'];
+  return { x, y, color: colors[i % colors.length] ?? '#ffd479' };
+});
+
 /**
- * Cosy living-room stage crafted from simple Three.js primitives:
- * walls, hardwood floor, woven rug, plush sofa, floor poufs (when >5 players),
- * coffee table, TV credenza, flickering floor lamp, snowy window, and 8 photo frames.
+ * Cosy, subtly realistic Indian family living room built from lightweight primitives
+ * plus procedural canvas textures (hardwood planks, plaster wall, woven sofa, rangoli rug).
  */
 export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
+  const floorTex = useMemo(() => createWoodFloorTexture(), []);
+  const wallTex = useMemo(() => createPlasterWallTexture(), []);
+  const sofaTex = useMemo(() => createSofaFabricTexture(), []);
+  const rugTex = useMemo(() => createWovenRugTexture(), []);
+
   return (
     <group>
-      {/* Hardwood floor */}
+      {/* Hardwood plank floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[10.5, 9]} />
-        <meshStandardMaterial color="#4a2e1d" roughness={0.78} />
+        <planeGeometry args={[11, 9.5]} />
+        <meshStandardMaterial map={floorTex} roughness={0.68} />
       </mesh>
 
-      {/* Back wall (behind sofa & gallery frames) */}
+      {/* Back wall (textured muted teal-slate plaster) */}
       <mesh position={[0, 2.6, -2.42]} receiveShadow>
-        <planeGeometry args={[10.5, 5.2]} />
-        <meshStandardMaterial color="#3c2a21" roughness={0.9} />
+        <planeGeometry args={[11, 5.2]} />
+        <meshStandardMaterial map={wallTex} roughness={0.94} />
       </mesh>
 
-      {/* Wainscoting lower wall panel */}
-      <mesh position={[0, 0.58, -2.4]}>
-        <boxGeometry args={[10.5, 1.16, 0.04]} />
-        <meshStandardMaterial color="#2f2018" roughness={0.85} />
+      {/* Lower wainscoting panel + cream chair rail + baseboard */}
+      <mesh position={[0, 0.56, -2.4]}>
+        <boxGeometry args={[11, 1.12, 0.04]} />
+        <meshStandardMaterial color="#273e3e" roughness={0.88} />
       </mesh>
+      <mesh position={[0, 1.14, -2.385]}>
+        <boxGeometry args={[11, 0.05, 0.05]} />
+        <meshStandardMaterial color="#e8dcc4" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 0.07, -2.385]}>
+        <boxGeometry args={[11, 0.14, 0.05]} />
+        <meshStandardMaterial color="#e8dcc4" roughness={0.75} />
+      </mesh>
+
+      {/* Subtle warm draped fairy lights high along the back wall */}
+      {FAIRY_LIGHTS.map((bulb, i) => (
+        <mesh key={i} position={[bulb.x, bulb.y, -2.34]}>
+          <sphereGeometry args={[0.028, 10, 8]} />
+          <meshBasicMaterial color={bulb.color} />
+        </mesh>
+      ))}
 
       {/* Left wall (holds winter window) */}
       <mesh position={[-4.0, 2.6, 0.5]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <planeGeometry args={[8.5, 5.2]} />
-        <meshStandardMaterial color="#36251d" roughness={0.9} />
+        <meshStandardMaterial color="#2e4646" roughness={0.94} />
       </mesh>
 
       {/* Right wall */}
       <mesh position={[4.2, 2.6, 0.5]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
         <planeGeometry args={[8.5, 5.2]} />
-        <meshStandardMaterial color="#34231b" roughness={0.9} />
+        <meshStandardMaterial color="#2c4343" roughness={0.94} />
       </mesh>
 
-      {/* Layered cosy woven rug in the middle of the room */}
-      <group position={[0, 0.012, 0.05]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <circleGeometry args={[2.35, 48]} />
-          <meshStandardMaterial color="#8c3b2b" roughness={0.92} />
-        </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]} receiveShadow>
-          <circleGeometry args={[1.95, 48]} />
-          <meshStandardMaterial color="#d9a05b" roughness={0.92} />
-        </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]} receiveShadow>
-          <circleGeometry args={[1.55, 48]} />
-          <meshStandardMaterial color="#6e2c20" roughness={0.92} />
-        </mesh>
-      </group>
+      {/* Woven rangoli-inspired living-room rug */}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.012, 0.08]}
+        scale={[1.05, 0.88, 1]}
+        receiveShadow
+      >
+        <circleGeometry args={[2.38, 64]} />
+        <meshStandardMaterial map={rugTex} roughness={0.94} />
+      </mesh>
 
-      {/* Plush family sofa */}
+      {/* Plush woven family sofa */}
       <group position={[0, 0, -1.38]}>
         {/* Wooden base frame */}
         <RoundedBox
@@ -73,10 +103,10 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial color="#4e301d" roughness={0.75} />
+          <meshStandardMaterial color="#4e301d" roughness={0.72} />
         </RoundedBox>
 
-        {/* 3 deep seat cushions */}
+        {/* 3 deep woven seat cushions (top surface y = 0.57) */}
         {[-1.16, 0, 1.16].map((cx) => (
           <RoundedBox
             key={cx}
@@ -86,7 +116,7 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
             castShadow
             receiveShadow
           >
-            <meshStandardMaterial color="#9c4a35" roughness={0.82} />
+            <meshStandardMaterial map={sofaTex} roughness={0.86} />
           </RoundedBox>
         ))}
 
@@ -98,7 +128,7 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial color="#8a3e2b" roughness={0.84} />
+          <meshStandardMaterial map={sofaTex} roughness={0.88} />
         </RoundedBox>
 
         {/* Left & right armrests */}
@@ -109,7 +139,7 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial color="#843a28" roughness={0.84} />
+          <meshStandardMaterial map={sofaTex} roughness={0.88} />
         </RoundedBox>
         <RoundedBox
           args={[0.28, 0.62, 1.04]}
@@ -118,31 +148,31 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial color="#843a28" roughness={0.84} />
+          <meshStandardMaterial map={sofaTex} roughness={0.88} />
         </RoundedBox>
 
-        {/* Decorative mustard throw pillows on sofa ends */}
+        {/* Decorative throw pillows */}
         <RoundedBox
-          args={[0.36, 0.34, 0.16]}
-          radius={0.07}
-          position={[-1.58, 0.73, -0.06]}
-          rotation={[0.1, 0.35, -0.15]}
+          args={[0.36, 0.34, 0.14]}
+          radius={0.065}
+          position={[-1.58, 0.72, -0.1]}
+          rotation={[0.12, 0.35, -0.15]}
           castShadow
         >
-          <meshStandardMaterial color="#e09f3e" roughness={0.85} />
+          <meshStandardMaterial color="#d8a245" roughness={0.86} />
         </RoundedBox>
         <RoundedBox
-          args={[0.36, 0.34, 0.16]}
-          radius={0.07}
-          position={[1.58, 0.73, -0.06]}
-          rotation={[0.1, -0.35, 0.15]}
+          args={[0.36, 0.34, 0.14]}
+          radius={0.065}
+          position={[1.58, 0.72, -0.1]}
+          rotation={[0.12, -0.35, 0.15]}
           castShadow
         >
-          <meshStandardMaterial color="#e09f3e" roughness={0.85} />
+          <meshStandardMaterial color="#2f6b69" roughness={0.86} />
         </RoundedBox>
       </group>
 
-      {/* Extra cosy floor poufs when seating 6–8 players */}
+      {/* Extra cosy floor poufs when seating 6–8 players (top surface y = 0.38) */}
       {playerCount > 5 && (
         <mesh position={[-2.45, 0.2, -0.35]} castShadow receiveShadow>
           <cylinderGeometry args={[0.42, 0.45, 0.36, 24]} />
@@ -171,7 +201,7 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial color="#6b4226" roughness={0.62} />
+          <meshStandardMaterial color="#6b4226" roughness={0.58} />
         </RoundedBox>
         {[
           [-0.78, -0.3],
@@ -181,20 +211,63 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
         ].map(([lx, lz], idx) => (
           <mesh key={idx} position={[lx ?? 0, 0.2, lz ?? 0]} castShadow>
             <cylinderGeometry args={[0.04, 0.03, 0.4, 12]} />
-            <meshStandardMaterial color="#4a2c18" roughness={0.7} />
+            <meshStandardMaterial color="#4a2c18" roughness={0.68} />
           </mesh>
         ))}
+
+        {/* Small brass urli bowl with warm marigold petals tucked at back edge */}
+        <group position={[-0.25, 0.48, -0.22]}>
+          <mesh>
+            <cylinderGeometry args={[0.13, 0.09, 0.045, 20]} />
+            <meshStandardMaterial color="#c9973e" metalness={0.58} roughness={0.32} />
+          </mesh>
+          <mesh position={[-0.04, 0.03, 0.01]}>
+            <sphereGeometry args={[0.028, 10, 8]} />
+            <meshStandardMaterial color="#f59e0b" roughness={0.8} />
+          </mesh>
+          <mesh position={[0.03, 0.03, -0.02]}>
+            <sphereGeometry args={[0.026, 10, 8]} />
+            <meshStandardMaterial color="#f97316" roughness={0.8} />
+          </mesh>
+          <mesh position={[0.01, 0.032, 0.04]}>
+            <sphereGeometry args={[0.025, 10, 8]} />
+            <meshStandardMaterial color="#fbbf24" roughness={0.8} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* Terracotta potted indoor plant near the window for subtle organic life */}
+      <group position={[-3.38, 0, -1.65]}>
+        <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.2, 0.15, 0.36, 18]} />
+          <meshStandardMaterial color="#a65233" roughness={0.85} />
+        </mesh>
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+          const angle = i * 2.15;
+          return (
+            <mesh
+              key={i}
+              position={[Math.cos(angle) * 0.14, 0.48 + (i % 3) * 0.14, Math.sin(angle) * 0.14]}
+              rotation={[Math.sin(angle) * 0.55, angle, -Math.cos(angle) * 0.45]}
+              scale={[0.48, 1.25, 0.2]}
+              castShadow
+            >
+              <sphereGeometry args={[0.17, 10, 8]} />
+              <meshStandardMaterial color={i % 2 === 0 ? '#3a7d44' : '#4a8f54'} roughness={0.78} />
+            </mesh>
+          );
+        })}
       </group>
 
       {/* Small round side table beside the sofa left arm */}
       <group position={[-2.85, 0, -1.05]}>
         <mesh position={[0, 0.68, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.38, 0.38, 0.06, 24]} />
-          <meshStandardMaterial color="#6b4226" roughness={0.65} />
+          <meshStandardMaterial color="#6b4226" roughness={0.62} />
         </mesh>
         <mesh position={[0, 0.34, 0]} castShadow>
           <cylinderGeometry args={[0.05, 0.07, 0.66, 12]} />
-          <meshStandardMaterial color="#4a2c18" roughness={0.75} />
+          <meshStandardMaterial color="#4a2c18" roughness={0.72} />
         </mesh>
       </group>
 
@@ -207,9 +280,8 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial color="#5e3a22" roughness={0.68} />
+          <meshStandardMaterial color="#5e3a22" roughness={0.64} />
         </RoundedBox>
-        {/* Cabinet doors accent */}
         <mesh position={[-0.42, 0.5, -0.6]}>
           <boxGeometry args={[0.02, 0.72, 1.05]} />
           <meshStandardMaterial color="#4b2d19" roughness={0.75} />
@@ -219,6 +291,16 @@ export function LivingRoom({ frames, playerCount }: LivingRoomProps) {
           <meshStandardMaterial color="#4b2d19" roughness={0.75} />
         </mesh>
       </group>
+
+      {/* Soft burgundy curtains framing the snowy winter window */}
+      <mesh position={[-3.82, 2.22, -1.3]} castShadow>
+        <cylinderGeometry args={[0.11, 0.14, 2.28, 12]} />
+        <meshStandardMaterial color="#7d2f3c" roughness={0.92} />
+      </mesh>
+      <mesh position={[-3.82, 2.22, 1.0]} castShadow>
+        <cylinderGeometry args={[0.11, 0.14, 2.28, 12]} />
+        <meshStandardMaterial color="#7d2f3c" roughness={0.92} />
+      </mesh>
 
       {/* Flickering warm floor lamp (sole shadow caster) */}
       <FloorLamp />

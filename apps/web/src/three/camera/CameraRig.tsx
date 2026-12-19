@@ -37,8 +37,8 @@ export function resolveCameraPreset(target: CameraTarget): CameraPreset {
     case 'overview':
     default:
       return {
-        position: [0.35, 2.45, 4.15],
-        lookAt: [-0.1, 1.35, -0.9],
+        position: [0.35, 2.25, 3.95],
+        lookAt: [-0.08, 1.15, -0.95],
       };
   }
 }

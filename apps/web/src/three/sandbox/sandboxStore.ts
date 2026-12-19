@@ -16,14 +16,14 @@ const FAMILY_ROSTER: ReadonlyArray<{
   hat: HatId;
   remote: boolean;
 }> = [
-  { id: 'aaji', displayName: 'Aaji', color: '#f59e0b', hat: 'sunhat', remote: false },
-  { id: 'baba', displayName: 'Baba', color: '#14b8a6', hat: 'tophat', remote: false },
-  { id: 'aai', displayName: 'Aai', color: '#f43f5e', hat: 'crown', remote: false },
-  { id: 'rohan', displayName: 'Rohan', color: '#6366f1', hat: 'cap', remote: true },
-  { id: 'priya', displayName: 'Priya', color: '#ec4899', hat: 'beanie', remote: true },
-  { id: 'kaka', displayName: 'Kaka', color: '#22c55e', hat: 'party', remote: false },
-  { id: 'kaku', displayName: 'Kaku', color: '#eab308', hat: 'sunhat', remote: false },
-  { id: 'chintu', displayName: 'Chintu', color: '#38bdf8', hat: 'cap', remote: false },
+  { id: 'aaji', displayName: 'Aaji', color: '#9b3d4a', hat: 'none', remote: false },
+  { id: 'baba', displayName: 'Baba', color: '#2d6a68', hat: 'none', remote: false },
+  { id: 'aai', displayName: 'Aai', color: '#b5544a', hat: 'none', remote: false },
+  { id: 'rohan', displayName: 'Rohan', color: '#1f5a8a', hat: 'none', remote: true },
+  { id: 'priya', displayName: 'Priya', color: '#8d4b75', hat: 'none', remote: true },
+  { id: 'kaka', displayName: 'Kaka', color: '#3d6b4d', hat: 'none', remote: false },
+  { id: 'kaku', displayName: 'Kaku', color: '#c28336', hat: 'none', remote: false },
+  { id: 'chintu', displayName: 'Chintu', color: '#2b709c', hat: 'none', remote: false },
 ];
 
 const INITIAL_FRAMES: StageFrame[] = [
@@ -118,7 +118,7 @@ export interface SandboxState extends StageView {
   resetSandbox: () => void;
 }
 
-const HATS_CYCLE: HatId[] = ['sunhat', 'tophat', 'crown', 'cap', 'beanie', 'party'];
+const HATS_CYCLE: HatId[] = ['none', 'sunhat', 'tophat', 'crown', 'cap', 'beanie', 'party'];
 
 let activeSimulationTimers: Array<ReturnType<typeof setTimeout>> = [];
 let propSeq = 1;
